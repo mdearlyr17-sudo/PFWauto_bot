@@ -30,6 +30,8 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           MY_CHAT_ID: ${{ secrets.MY_CHAT_ID }}
           PFWGO_STORAGE: ${{ secrets.PFWGO_STORAGE }}
+          PFWGO_PHONE: ${{ secrets.PFWGO_PHONE }}
+          PFWGO_PASS: ${{ secrets.PFWGO_PASS }}
         run: python cek_pfwgo.py
 
       - name: Simpan status notif
