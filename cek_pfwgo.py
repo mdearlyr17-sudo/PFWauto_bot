@@ -11,7 +11,8 @@ STORAGE_JSON = os.environ.get("PFWGO_STORAGE", "").strip()
 PFWGO_PHONE = os.environ.get("PFWGO_PHONE", "").strip()
 PFWGO_PASS = os.environ.get("PFWGO_PASS", "").strip()
 
-TARGET_LANGKAH = 6000
+TARGET_NOTIF = 6000
+TARGET_STOP = 6500
 STATE_FILE = "last_notified.txt"
 
 wib = datetime.timezone(datetime.timedelta(hours=7))
@@ -26,11 +27,16 @@ def kirim_telegram(pesan):
     if not res.ok:
         raise RuntimeError(f"Gagal kirim ke Telegram: {res.text}")
 
+status_hari_ini = ""
 if os.path.exists(STATE_FILE):
     with open(STATE_FILE, "r") as f:
-        if f.read().strip() == hari_ini:
-            print("Hari ini sudah kirim notifikasi. Skip.")
-            exit(0)
+        status_hari_ini = f.read().strip()
+
+if status_hari_ini == f"STOP:{hari_ini}":
+    print("Langkah hari ini sudah > 6.500. Bot auto-stop sampai besok.")
+    exit(0)
+
+sudah_notif = status_hari_ini == f"NOTIFIED:{hari_ini}"
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
@@ -54,7 +60,6 @@ with sync_playwright() as p:
     page.wait_for_timeout(4000)
 
     try:
-        # Cek apakah terlempar ke halaman login
         teks_awal = page.inner_text("body")
         if "Selamat datang kembali" in teks_awal or "Kata sandi" in teks_awal:
             print("Sesi login habis, mencoba auto-login...")
@@ -67,10 +72,8 @@ with sync_playwright() as p:
             page.get_by_text("Masuk", exact=True).first.click()
             page.wait_for_timeout(5000)
 
-        # Pastikan sudah masuk ke beranda
         page.wait_for_selector("text=Langkah Hari Ini", timeout=20000)
-        # Tahan 25 detik agar server mencatat sesi aktif & memuat angka terbaru
-        page.wait_for_timeout(25000)
+        page.wait_for_timeout(35000)
 
         teks_layar = page.inner_text("body")
         cocok = re.search(r"Langkah Hari Ini\s*([\d.,]+)", teks_layar)
@@ -80,13 +83,18 @@ with sync_playwright() as p:
             langkah = int(angka_bersih) if angka_bersih else 0
             print(f"Langkah terbaca di layar: {langkah}")
 
-            if langkah >= TARGET_LANGKAH:
+            if langkah >= TARGET_NOTIF and not sudah_notif:
                 kirim_telegram(
                     f"🎉 Target tercapai! Langkah kamu sudah {langkah:,}.\n"
                     f"Langsung buka https://pfwgo.com buat claim sekarang!"
                 )
                 with open(STATE_FILE, "w") as f:
-                    f.write(hari_ini)
+                    f.write(f"NOTIFIED:{hari_ini}")
+
+            if langkah > TARGET_STOP:
+                print(f"Langkah sudah {langkah} (> {TARGET_STOP}). Mengaktifkan auto-stop hari ini.")
+                with open(STATE_FILE, "w") as f:
+                    f.write(f"STOP:{hari_ini}")
         else:
             print("Teks ditemukan, tapi angka gagal terbaca.")
 
