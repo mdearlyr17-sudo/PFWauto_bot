@@ -2,7 +2,7 @@ name: Cek Langkah PFWGO
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '0 0,6,11 * * *'
   workflow_dispatch:
 
 permissions:
@@ -11,6 +11,7 @@ permissions:
 jobs:
   cek-web:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
