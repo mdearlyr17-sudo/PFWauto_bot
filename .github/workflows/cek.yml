@@ -11,7 +11,7 @@ permissions:
 jobs:
   cek-web:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Ambil kode
         uses: actions/checkout@v4
