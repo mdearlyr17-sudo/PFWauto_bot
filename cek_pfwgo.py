@@ -15,7 +15,7 @@ PFWGO_PASS = os.environ.get("PFWGO_PASS", "").strip()
 
 TARGET_NOTIF = 6000
 TARGET_STOP = 6500
-DURASI_SESI_DETIK = 17 * 60  # 17 menit per sesi
+DURASI_SESI_DETIK = 37 * 60  # 37 menit per sesi
 INTERVAL_CEK_DETIK = 30      # Gerak layar & cek angka tiap 30 detik
 STATE_FILE = "last_notified.txt"
 
@@ -82,7 +82,7 @@ with sync_playwright() as p:
     try:
         proses_login(page)
         page.wait_for_selector("text=Langkah Hari Ini", timeout=20000)
-        print("Berhasil masuk beranda. Memulai sesi aktif selama 17 menit...")
+        print("Berhasil masuk beranda. Memulai sesi aktif selama 37 menit...")
 
         mulai = time.time()
         putaran = 0
