@@ -13,7 +13,7 @@ STORAGE_JSON = os.environ.get("PFWGO_STORAGE", "").strip()
 PFWGO_PHONE = os.environ.get("PFWGO_PHONE", "").strip()
 PFWGO_PASS = os.environ.get("PFWGO_PASS", "").strip()
 
-TARGET_NOTIF = 6000
+TARGET_CLAIM = 6000
 TARGET_STOP = 6500
 DURASI_SESI_DETIK = 37 * 60  # 37 menit per sesi
 INTERVAL_CEK_DETIK = 30      # Gerak layar & cek angka tiap 30 detik
@@ -45,6 +45,25 @@ def proses_login(page):
         page.get_by_text("Masuk", exact=True).first.click()
         page.wait_for_timeout(5000)
 
+def coba_auto_claim(page):
+    print("Mencoba klik tombol 'Tukarkan VP'...")
+    btn_tukar = page.get_by_text(re.compile(r"tukarkan\s*vp", re.I)).first
+    btn_tukar.scroll_into_view_if_needed(timeout=5000)
+    btn_tukar.click(timeout=5000)
+    page.wait_for_timeout(3000)
+
+    teks_popup = page.inner_text("body")
+    if "Penukaran berhasil" not in teks_popup and not page.get_by_text(re.compile(r"^oke$", re.I)).first.is_visible():
+        raise RuntimeError("Popup 'Penukaran berhasil' tidak muncul setelah klik Tukarkan VP.")
+
+    vp_cocok = re.search(r"([\d.,]+\s*VP)", teks_popup, re.I)
+    info_vp = vp_cocok.group(1) if vp_cocok else "VP harian"
+
+    btn_oke = page.get_by_text(re.compile(r"^oke$", re.I)).first
+    btn_oke.click(timeout=5000)
+    page.wait_for_timeout(2000)
+    return info_vp
+
 hari_ini = tanggal_wib()
 status_hari_ini = ""
 if os.path.exists(STATE_FILE):
@@ -52,7 +71,7 @@ if os.path.exists(STATE_FILE):
         status_hari_ini = f.read().strip()
 
 if status_hari_ini == f"STOP:{hari_ini}":
-    print("Langkah hari ini sudah > 6.500. Bot auto-stop sampai besok.")
+    print("Target hari ini sudah selesai & diklaim. Bot auto-stop sampai besok.")
     exit(0)
 
 sudah_notif = status_hari_ini == f"NOTIFIED:{hari_ini}"
@@ -111,14 +130,28 @@ with sync_playwright() as p:
                     menit_jalan = int((time.time() - mulai) // 60)
                     print(f"[Menit ke-{menit_jalan}] Langkah terbaca: {langkah}")
 
-                if langkah >= TARGET_NOTIF and not sudah_notif:
-                    kirim_telegram(
-                        f"🎉 Target tercapai! Langkah kamu sudah {langkah:,}.\n"
-                        f"Langsung buka https://pfwgo.com buat claim sekarang!"
-                    )
-                    with open(STATE_FILE, "w") as f:
-                        f.write(f"NOTIFIED:{hari_ini}")
-                    sudah_notif = True
+                if langkah >= TARGET_CLAIM:
+                    try:
+                        hasil_vp = coba_auto_claim(page)
+                        print(f"Auto-claim sukses ({hasil_vp}) di {langkah} langkah!")
+                        kirim_telegram(
+                            f"✅ Auto-claim berhasil!\n"
+                            f"Langkah: {langkah:,}\n"
+                            f"Reward diklaim: {hasil_vp}"
+                        )
+                        with open(STATE_FILE, "w") as f:
+                            f.write(f"STOP:{hari_ini}")
+                        break
+                    except Exception as claim_err:
+                        print(f"Percobaan auto-claim belum berhasil: {claim_err}")
+                        if not sudah_notif:
+                            kirim_telegram(
+                                f"🎉 Langkah kamu sudah {langkah:,}, tapi auto-claim gagal klik otomatis.\n"
+                                f"Silakan buka https://pfwgo.com untuk claim manual."
+                            )
+                            with open(STATE_FILE, "w") as f:
+                                f.write(f"NOTIFIED:{hari_ini}")
+                            sudah_notif = True
 
                 if langkah > TARGET_STOP:
                     print(f"Langkah sudah {langkah} (> {TARGET_STOP}). Auto-stop lebih awal!")
