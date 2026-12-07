@@ -2,7 +2,7 @@ name: Cek Langkah PFWGO
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,17 +15,31 @@ jobs:
       - name: Ambil kode
         uses: actions/checkout@v4
 
+      - name: Cek status harian
+        id: cek_stop
+        run: |
+          HARI_INI=$(TZ='Asia/Jakarta' date +%Y-%m-%d)
+          if [ -f last_notified.txt ] && grep -q "STOP:$HARI_INI" last_notified.txt; then
+            echo "Sudah > 6.500 langkah hari ini ($HARI_INI). Auto-stop sampai besok."
+            echo "skip=true" >> $GITHUB_OUTPUT
+          else
+            echo "skip=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Setup Python
+        if: steps.cek_stop.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: Install Playwright
+        if: steps.cek_stop.outputs.skip != 'true'
         run: |
           pip install requests playwright
           playwright install chromium --with-deps
 
       - name: Jalankan pengecekan
+        if: steps.cek_stop.outputs.skip != 'true'
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           MY_CHAT_ID: ${{ secrets.MY_CHAT_ID }}
@@ -35,6 +49,7 @@ jobs:
         run: python cek_pfwgo.py
 
       - name: Simpan status notif
+        if: steps.cek_stop.outputs.skip != 'true'
         run: |
           touch last_notified.txt
           git config user.name "github-actions[bot]"
