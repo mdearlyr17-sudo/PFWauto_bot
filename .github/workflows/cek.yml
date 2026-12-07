@@ -1,8 +1,6 @@
 name: Cek Langkah PFWGO
 
 on:
-  schedule:
-    - cron: '0 0,6,11 * * *'
   workflow_dispatch:
 
 permissions:
