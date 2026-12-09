@@ -42,25 +42,36 @@ def proses_login(page):
         inputs = page.locator("input:visible")
         inputs.nth(0).fill(PFWGO_PHONE)
         inputs.nth(1).fill(PFWGO_PASS)
-        page.get_by_text("Masuk", exact=True).first.click()
+        page.get_by_text("Masuk", exact=True).locator("visible=true").first.click()
         page.wait_for_timeout(5000)
 
 def coba_auto_claim(page):
     print("Mencoba klik tombol 'Tukarkan VP'...")
-    btn_tukar = page.get_by_text(re.compile(r"tukarkan\s*vp", re.I)).first
+    btn_tukar = page.get_by_text(re.compile(r"tukarkan\s*vp", re.I)).locator("visible=true").first
     btn_tukar.scroll_into_view_if_needed(timeout=5000)
     btn_tukar.click(timeout=5000)
-    page.wait_for_timeout(3000)
+    page.wait_for_timeout(2500)
 
-    teks_popup = page.inner_text("body")
-    if "Penukaran berhasil" not in teks_popup and not page.get_by_text(re.compile(r"^oke$", re.I)).first.is_visible():
-        raise RuntimeError("Popup 'Penukaran berhasil' tidak muncul setelah klik Tukarkan VP.")
+    # Tahap 1: Popup konfirmasi "Penukaran VP Terkonfirmasi" -> klik "Oke"
+    teks_popup1 = page.inner_text("body")
+    if "Penukaran VP Terkonfirmasi" in teks_popup1 or "ingin menukarkan" in teks_popup1:
+        print("Popup konfirmasi muncul, menekan tombol 'Oke'...")
+        btn_konfirmasi = page.get_by_text(re.compile(r"^\s*oke\s*$", re.I)).locator("visible=true").first
+        btn_konfirmasi.click(timeout=5000)
+        page.wait_for_timeout(3000)
 
-    vp_cocok = re.search(r"([\d.,]+\s*VP)", teks_popup, re.I)
+    # Tahap 2: Popup hasil "Penukaran berhasil" -> ambil jumlah VP & klik "OKE"
+    teks_popup2 = page.inner_text("body")
+    if "Penukaran berhasil" not in teks_popup2:
+        raise RuntimeError("Popup 'Penukaran berhasil' tidak muncul setelah konfirmasi.")
+
+    vp_cocok = re.search(r"Penukaran berhasil\s*([\d.,]+\s*VP)", teks_popup2, re.I)
+    if not vp_cocok:
+        vp_cocok = re.search(r"([\d.,]+\s*VP)", teks_popup2, re.I)
     info_vp = vp_cocok.group(1) if vp_cocok else "VP harian"
 
-    btn_oke = page.get_by_text(re.compile(r"^oke$", re.I)).first
-    btn_oke.click(timeout=5000)
+    btn_oke_akhir = page.get_by_text(re.compile(r"^\s*oke\s*$", re.I)).locator("visible=true").first
+    btn_oke_akhir.click(timeout=5000)
     page.wait_for_timeout(2000)
     return info_vp
 
