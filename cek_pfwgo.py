@@ -44,6 +44,9 @@ def proses_login(page):
         inputs.nth(1).fill(PFWGO_PASS)
         page.get_by_text("Masuk", exact=True).locator("visible=true").first.click()
         page.wait_for_timeout(5000)
+        # Reload agar timer penghitung langkah SPA aktif dengan token baru
+        page.reload(wait_until="domcontentloaded", timeout=30000)
+        page.wait_for_timeout(4000)
 
 def coba_auto_claim(page):
     print("Mencoba klik tombol 'Tukarkan VP'...")
@@ -88,22 +91,28 @@ if status_hari_ini == f"STOP:{hari_ini}":
 sudah_notif = status_hari_ini == f"NOTIFIED:{hari_ini}"
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
+    browser = p.chromium.launch(
+        headless=True,
+        args=["--disable-blink-features=AutomationControlled"],
+    )
     context = browser.new_context(
-        viewport={"width": 1280, "height": 720},
-        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        viewport={"width": 390, "height": 844},
+        user_agent="Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.144 Mobile Safari/537.36",
+        is_mobile=True,
+        has_touch=True,
     )
 
+    init_scripts = ["Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"]
     if STORAGE_JSON:
         try:
             storage_data = json.loads(STORAGE_JSON)
-            init_js = "".join(
+            init_scripts.extend(
                 f"window.localStorage.setItem({json.dumps(k)}, {json.dumps(v)});"
                 for k, v in storage_data.items()
             )
-            context.add_init_script(init_js)
         except Exception as e:
             print(f"Lewati suntik LocalStorage: {e}")
+    context.add_init_script("".join(init_scripts))
 
     page = context.new_page()
     page.goto("https://pfwgo.com/#/", wait_until="domcontentloaded", timeout=30000)
@@ -112,22 +121,23 @@ with sync_playwright() as p:
     try:
         proses_login(page)
         page.wait_for_selector("text=Langkah Hari Ini", timeout=20000)
-        print("Berhasil masuk beranda. Memulai sesi aktif selama 37 menit...")
+        print("Berhasil masuk beranda (Mode Mobile). Memulai sesi aktif selama 37 menit...")
 
         mulai = time.time()
         putaran = 0
+        langkah_awal = None
+        sudah_reload_pancingan = False
 
         while (time.time() - mulai) < DURASI_SESI_DETIK:
             putaran += 1
             hari_ini = tanggal_wib()
 
-            # Simulasi aktivitas pengguna agar tab tidak dianggap idle
-            page.mouse.move(random.randint(150, 500), random.randint(150, 450))
-            page.evaluate("window.scrollBy(0, 150)")
+            # Simulasi sentuhan & scroll layar HP agar tidak dianggap idle
+            page.mouse.move(random.randint(80, 300), random.randint(150, 600))
+            page.evaluate("window.scrollBy(0, 140)")
             page.wait_for_timeout(1000)
-            page.evaluate("window.scrollBy(0, -150)")
+            page.evaluate("window.scrollBy(0, -140)")
 
-            # Antisipasi jika tiba-tiba logout di tengah sesi
             proses_login(page)
 
             teks_layar = page.inner_text("body")
@@ -136,6 +146,17 @@ with sync_playwright() as p:
             if cocok:
                 angka_bersih = re.sub(r"[^\d]", "", cocok.group(1))
                 langkah = int(angka_bersih) if angka_bersih else 0
+
+                if langkah_awal is None:
+                    langkah_awal = langkah
+
+                # Jika setelah 3 menit angka tidak bergerak sama sekali, pancing reload sekali
+                if putaran == 6 and langkah == langkah_awal and not sudah_reload_pancingan:
+                    print("Langkah belum bergerak di menit ke-3, melakukan reload pancingan...")
+                    page.reload(wait_until="domcontentloaded", timeout=30000)
+                    page.wait_for_timeout(4000)
+                    sudah_reload_pancingan = True
+                    continue
 
                 if putaran == 1 or putaran % 4 == 0:
                     menit_jalan = int((time.time() - mulai) // 60)
