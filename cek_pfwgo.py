@@ -43,10 +43,7 @@ def proses_login(page):
         inputs.nth(0).fill(PFWGO_PHONE)
         inputs.nth(1).fill(PFWGO_PASS)
         page.get_by_text("Masuk", exact=True).locator("visible=true").first.click()
-        page.wait_for_timeout(5000)
-        # Reload agar timer penghitung langkah SPA aktif dengan token baru
-        page.reload(wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_timeout(4000)
+        page.wait_for_timeout(6000)
 
 def coba_auto_claim(page):
     print("Mencoba klik tombol 'Tukarkan VP'...")
@@ -106,9 +103,15 @@ with sync_playwright() as p:
     if STORAGE_JSON:
         try:
             storage_data = json.loads(STORAGE_JSON)
-            init_scripts.extend(
+            set_items = "".join(
                 f"window.localStorage.setItem({json.dumps(k)}, {json.dumps(v)});"
                 for k, v in storage_data.items()
+            )
+            init_scripts.append(
+                f"if (!window.sessionStorage.getItem('__pfw_init')) {{"
+                f"window.sessionStorage.setItem('__pfw_init', '1');"
+                f"{set_items}"
+                f"}}"
             )
         except Exception as e:
             print(f"Lewati suntik LocalStorage: {e}")
@@ -120,7 +123,7 @@ with sync_playwright() as p:
 
     try:
         proses_login(page)
-        page.wait_for_selector("text=Langkah Hari Ini", timeout=20000)
+        page.wait_for_selector("text=Langkah Hari Ini", timeout=25000)
         print("Berhasil masuk beranda (Mode Mobile). Memulai sesi aktif selama 37 menit...")
 
         mulai = time.time()
@@ -196,6 +199,11 @@ with sync_playwright() as p:
         print("Sesi selesai.")
 
     except Exception as e:
+        try:
+            cuplikan = page.inner_text("body")[:250].replace("\n", " ")
+            print(f"Teks layar saat error ({page.url}): {cuplikan}")
+        except Exception:
+            pass
         print(f"Gagal memproses halaman: {e}")
         kirim_telegram(f"⚠️ Bot gagal memproses pfwgo.com:\n{e}")
         raise
