@@ -33,6 +33,24 @@ def kirim_telegram(pesan):
     if not res.ok:
         raise RuntimeError(f"Gagal kirim ke Telegram: {res.text}")
 
+def tutup_banner_aplikasi(page):
+    # Sembunyikan overlay ajakan download aplikasi agar tidak menghalangi klik tombol
+    jumlah = page.evaluate("""() => {
+        const overlays = document.querySelectorAll('.app-download-mask, .app-download-modal');
+        let hidden = 0;
+        overlays.forEach(el => {
+            if (el.style.display !== 'none') {
+                el.style.setProperty('display', 'none', 'important');
+                el.style.setProperty('pointer-events', 'none', 'important');
+                hidden++;
+            }
+        });
+        return hidden;
+    }""")
+    if jumlah > 0:
+        print("Menutup overlay banner download aplikasi...")
+        page.wait_for_timeout(500)
+
 def proses_login(page):
     teks = page.inner_text("body")
     if "Selamat datang kembali" in teks or "Kata sandi" in teks:
@@ -46,8 +64,13 @@ def proses_login(page):
         page.wait_for_timeout(6000)
 
 def coba_auto_claim(page):
+    tutup_banner_aplikasi(page)
     print("Mencoba klik tombol 'Tukarkan VP'...")
-    btn_tukar = page.get_by_text(re.compile(r"tukarkan\s*vp", re.I)).locator("visible=true").first
+
+    btn_tukar = page.locator("uni-button.exchange-btn, .exchange-btn").locator("visible=true").first
+    if btn_tukar.count() == 0:
+        btn_tukar = page.get_by_text(re.compile(r"tukarkan\s*vp", re.I)).locator("visible=true").first
+
     btn_tukar.scroll_into_view_if_needed(timeout=5000)
     btn_tukar.click(timeout=5000)
     page.wait_for_timeout(2500)
@@ -124,6 +147,7 @@ with sync_playwright() as p:
     try:
         proses_login(page)
         page.wait_for_selector("text=Langkah Hari Ini", timeout=25000)
+        tutup_banner_aplikasi(page)
         print("Berhasil masuk beranda (Mode Mobile). Memulai sesi aktif selama 37 menit...")
 
         mulai = time.time()
@@ -142,6 +166,7 @@ with sync_playwright() as p:
             page.evaluate("window.scrollBy(0, -140)")
 
             proses_login(page)
+            tutup_banner_aplikasi(page)
 
             teks_layar = page.inner_text("body")
             cocok = re.search(r"Langkah Hari Ini\s*([\d.,]+)", teks_layar)
@@ -158,6 +183,7 @@ with sync_playwright() as p:
                     print("Langkah belum bergerak di menit ke-3, melakukan reload pancingan...")
                     page.reload(wait_until="domcontentloaded", timeout=30000)
                     page.wait_for_timeout(4000)
+                    tutup_banner_aplikasi(page)
                     sudah_reload_pancingan = True
                     continue
 
