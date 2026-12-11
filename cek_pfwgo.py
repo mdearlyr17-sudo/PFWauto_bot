@@ -33,23 +33,32 @@ def kirim_telegram(pesan):
     if not res.ok:
         raise RuntimeError(f"Gagal kirim ke Telegram: {res.text}")
 
-def tutup_banner_aplikasi(page):
-    # Sembunyikan overlay ajakan download aplikasi agar tidak menghalangi klik tombol
-    jumlah = page.evaluate("""() => {
+def tutup_semua_popup(page):
+    # Klik tombol "Tutup" dari lapisan paling depan (popup Unduh Aplikasi & Aktivitas Kartu)
+    for _ in range(4):
+        btn_tutup = page.get_by_text(re.compile(r"^\s*tutup\s*$", re.I)).locator("visible=true")
+        if btn_tutup.count() == 0:
+            break
+        try:
+            btn_tutup.last.click(timeout=2500)
+            print("Menutup popup di layar...")
+            page.wait_for_timeout(800)
+        except Exception:
+            try:
+                btn_tutup.first.click(timeout=2500)
+                print("Menutup popup di layar...")
+                page.wait_for_timeout(800)
+            except Exception:
+                break
+
+    # Cadangan: sembunyikan overlay mask jika masih tersisa
+    page.evaluate("""() => {
         const overlays = document.querySelectorAll('.app-download-mask, .app-download-modal');
-        let hidden = 0;
         overlays.forEach(el => {
-            if (el.style.display !== 'none') {
-                el.style.setProperty('display', 'none', 'important');
-                el.style.setProperty('pointer-events', 'none', 'important');
-                hidden++;
-            }
+            el.style.setProperty('display', 'none', 'important');
+            el.style.setProperty('pointer-events', 'none', 'important');
         });
-        return hidden;
     }""")
-    if jumlah > 0:
-        print("Menutup overlay banner download aplikasi...")
-        page.wait_for_timeout(500)
 
 def proses_login(page):
     teks = page.inner_text("body")
@@ -64,7 +73,7 @@ def proses_login(page):
         page.wait_for_timeout(6000)
 
 def coba_auto_claim(page):
-    tutup_banner_aplikasi(page)
+    tutup_semua_popup(page)
     print("Mencoba klik tombol 'Tukarkan VP'...")
 
     btn_tukar = page.locator("uni-button.exchange-btn, .exchange-btn").locator("visible=true").first
@@ -147,7 +156,7 @@ with sync_playwright() as p:
     try:
         proses_login(page)
         page.wait_for_selector("text=Langkah Hari Ini", timeout=25000)
-        tutup_banner_aplikasi(page)
+        tutup_semua_popup(page)
         print("Berhasil masuk beranda (Mode Mobile). Memulai sesi aktif selama 37 menit...")
 
         mulai = time.time()
@@ -166,7 +175,7 @@ with sync_playwright() as p:
             page.evaluate("window.scrollBy(0, -140)")
 
             proses_login(page)
-            tutup_banner_aplikasi(page)
+            tutup_semua_popup(page)
 
             teks_layar = page.inner_text("body")
             cocok = re.search(r"Langkah Hari Ini\s*([\d.,]+)", teks_layar)
@@ -183,7 +192,7 @@ with sync_playwright() as p:
                     print("Langkah belum bergerak di menit ke-3, melakukan reload pancingan...")
                     page.reload(wait_until="domcontentloaded", timeout=30000)
                     page.wait_for_timeout(4000)
-                    tutup_banner_aplikasi(page)
+                    tutup_semua_popup(page)
                     sudah_reload_pancingan = True
                     continue
 
