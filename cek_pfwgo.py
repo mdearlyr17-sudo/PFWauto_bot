@@ -72,6 +72,23 @@ def proses_login(page):
         page.get_by_text("Masuk", exact=True).locator("visible=true").first.click()
         page.wait_for_timeout(6000)
 
+def ambil_total_vp(page):
+    """Membaca angka VP di pojok kanan atas layar (misal: 47.936,6)."""
+    try:
+        # Ambil semua teks sebelum "Langkah Hari Ini" (area header atas)
+        teks_body = page.inner_text("body")
+        bagian_atas = teks_body.split("Langkah Hari Ini")[0] if "Langkah Hari Ini" in teks_body else teks_body[:400]
+        cocok = re.search(r"(\d{1,3}(?:\.\d{3})*,\d+)", bagian_atas)
+        if cocok:
+            return cocok.group(1)
+        # Cadangan jika format desimal pakai titik (misal 47936.6)
+        cocok_alt = re.search(r"(\d{1,3}(?:,\d{3})*\.\d+)", bagian_atas)
+        if cocok_alt:
+            return cocok_alt.group(1)
+    except Exception as e:
+        print(f"Gagal membaca total VP di pojok kanan atas: {e}")
+    return "-"
+
 def coba_auto_claim(page):
     tutup_semua_popup(page)
     print("Mencoba klik tombol 'Tukarkan VP'...")
@@ -104,8 +121,11 @@ def coba_auto_claim(page):
 
     btn_oke_akhir = page.get_by_text(re.compile(r"^\s*oke\s*$", re.I)).locator("visible=true").first
     btn_oke_akhir.click(timeout=5000)
-    page.wait_for_timeout(2000)
-    return info_vp
+    page.wait_for_timeout(3000)  # Tunggu angka VP pojok kanan atas ter-update
+
+    tutup_semua_popup(page)
+    total_vp = ambil_total_vp(page)
+    return info_vp, total_vp
 
 hari_ini = tanggal_wib()
 status_hari_ini = ""
@@ -202,12 +222,13 @@ with sync_playwright() as p:
 
                 if langkah >= TARGET_CLAIM:
                     try:
-                        hasil_vp = coba_auto_claim(page)
-                        print(f"Auto-claim sukses ({hasil_vp}) di {langkah} langkah!")
+                        hasil_vp, total_vp = coba_auto_claim(page)
+                        print(f"Auto-claim sukses ({hasil_vp}) di {langkah} langkah! Total VP: {total_vp}")
                         kirim_telegram(
                             f"✅ Auto-claim berhasil!\n"
                             f"Langkah: {langkah:,}\n"
-                            f"Reward diklaim: {hasil_vp}"
+                            f"Reward diklaim: {hasil_vp}\n"
+                            f"Total VP sekarang: {total_vp} 🔥"
                         )
                         with open(STATE_FILE, "w") as f:
                             f.write(f"STOP:{hari_ini}")
