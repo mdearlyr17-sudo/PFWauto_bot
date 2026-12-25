@@ -17,19 +17,20 @@ TARGET_CLAIM = 6000
 TARGET_STOP = 6500
 DURASI_SESI_DETIK = 37 * 60  # 37 menit per sesi
 INTERVAL_CEK_DETIK = 30      # Gerak layar & cek angka tiap 30 detik
-STATE_FILE = "last_notified.txt"
+STATE_FILE = os.environ.get("STATE_FILE", "last_notified.txt").strip()
+ACCOUNT_NAME = os.environ.get("ACCOUNT_NAME", "Akun 1").strip()
 
 wib = datetime.timezone(datetime.timedelta(hours=7))
 
 def tanggal_wib():
     return str(datetime.datetime.now(wib).date())
 
-def kirim_telegram(pesan):
-    res = requests.post(
-        f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-        json={"chat_id": CHAT_ID, "text": pesan},
-        timeout=15,
-    )
+kirim_telegram(
+    f"✅ [{ACCOUNT_NAME}] Auto-claim berhasil!\n"
+    f"Langkah: {langkah:,}\n"
+    f"Reward diklaim: {hasil_vp}\n"
+    f"Total VP sekarang: {total_vp} 🔥"
+)
     if not res.ok:
         raise RuntimeError(f"Gagal kirim ke Telegram: {res.text}")
 
