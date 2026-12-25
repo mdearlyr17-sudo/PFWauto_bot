@@ -1,0 +1,44 @@
+name: Cek Langkah PFWGO (Akun 2)
+
+on:
+  schedule:
+    - cron: '0 1 * * *'   # 08:00 WIB setiap hari
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cek-akun2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install requests playwright
+          playwright install chromium
+
+      - name: Jalankan bot Akun 2
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          MY_CHAT_ID: ${{ secrets.MY_CHAT_ID }}
+          PFWGO_PHONE: ${{ secrets.PFWGO_PHONE_2 }}
+          PFWGO_PASS: ${{ secrets.PFWGO_PASS_2 }}
+          PFWGO_STORAGE: ${{ secrets.PFWGO_STORAGE_2 }}
+          ACCOUNT_NAME: "Akun 2"
+          STATE_FILE: "last_notified_2.txt"
+        run: python cek_pfwgo.py
+
+      - name: Simpan status
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add last_notified_2.txt
+          git diff --staged --quiet || (git commit -m "Update state Akun 2" && git push)
