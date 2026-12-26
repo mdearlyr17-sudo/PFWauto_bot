@@ -86,6 +86,22 @@ def ambil_total_vp(page):
         print(f"[{ACCOUNT_NAME}] Gagal membaca total VP di pojok kanan atas: {e}")
     return "-"
 
+def vp_bisa_ditebus_nol(page):
+    """Mengembalikan True jika 'VP yang dapat ditebus' bernilai 0."""
+    try:
+        teks = page.inner_text("body")
+        cocok = re.search(
+            r"VP yang dapat ditebus\s*[\d.,]+\s*[xX×]\s*[\d.,]+\s*=\s*([\d.,]+)",
+            teks,
+            re.I,
+        )
+        if cocok:
+            digit = re.sub(r"[^\d]", "", cocok.group(1))
+            return bool(digit) and int(digit) == 0
+    except Exception as e:
+        print(f"[{ACCOUNT_NAME}] Gagal cek VP yang dapat ditebus: {e}")
+    return False
+
 def coba_auto_claim(page):
     tutup_semua_popup(page)
     print(f"[{ACCOUNT_NAME}] Mencoba klik tombol 'Tukarkan VP'...")
@@ -245,6 +261,21 @@ with sync_playwright() as p:
                     print(f"[{ACCOUNT_NAME}] [Menit ke-{menit_jalan}] Langkah terbaca: {langkah}")
 
                 if langkah >= TARGET_CLAIM:
+                    if vp_bisa_ditebus_nol(page):
+                        page.wait_for_timeout(2000)  # Pastikan bukan 0 sementara saat halaman baru dimuat
+                        if vp_bisa_ditebus_nol(page):
+                            total_vp = ambil_total_vp(page)
+                            print(f"[{ACCOUNT_NAME}] Langkah {langkah}, VP yang dapat ditebus = 0 (sudah diklaim). Auto-stop.")
+                            kirim_telegram(
+                                f"ℹ️ [{ACCOUNT_NAME}] Sudah ter-claim hari ini!\n"
+                                f"Langkah: {langkah:,}\n"
+                                f"VP yang dapat ditebus: 0\n"
+                                f"Total VP sekarang: {total_vp} 🔥"
+                            )
+                            with open(STATE_FILE, "w") as f:
+                                f.write(f"STOP:{hari_ini}")
+                            break
+
                     try:
                         hasil_vp, total_vp = coba_auto_claim(page)
                         print(f"[{ACCOUNT_NAME}] Auto-claim sukses ({hasil_vp}) di {langkah} langkah! Total VP: {total_vp}")
