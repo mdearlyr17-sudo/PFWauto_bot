@@ -171,6 +171,12 @@ with sync_playwright() as p:
     context.add_init_script("".join(init_scripts))
 
     page = context.new_page()
+    page.on(
+    "console",
+    lambda msg: print(f"[CONSOLE {msg.type}] {msg.text}")
+    if msg.type == "error" or any(k in msg.text for k in ["H5模拟器", "GET_USER_DATA", "App "])
+    else None,
+)
     page.goto("https://pfwgo.com/#/", wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(4000)
 
