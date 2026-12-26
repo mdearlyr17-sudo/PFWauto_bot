@@ -25,12 +25,12 @@ wib = datetime.timezone(datetime.timedelta(hours=7))
 def tanggal_wib():
     return str(datetime.datetime.now(wib).date())
 
-kirim_telegram(
-    f"✅ [{ACCOUNT_NAME}] Auto-claim berhasil!\n"
-    f"Langkah: {langkah:,}\n"
-    f"Reward diklaim: {hasil_vp}\n"
-    f"Total VP sekarang: {total_vp} 🔥"
-)
+def kirim_telegram(pesan):
+    res = requests.post(
+        f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+        data={"chat_id": CHAT_ID, "text": f"[{ACCOUNT_NAME}] {pesan}"},
+        timeout=30,
+    )
     if not res.ok:
         raise RuntimeError(f"Gagal kirim ke Telegram: {res.text}")
 
