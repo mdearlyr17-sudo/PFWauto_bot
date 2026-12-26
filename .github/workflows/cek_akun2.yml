@@ -1,8 +1,6 @@
 name: Cek Langkah PFWGO (Akun 2)
 
 on:
-  schedule:
-    - cron: '0 1 * * *'   # 08:00 WIB setiap hari
   workflow_dispatch:
 
 permissions:
@@ -11,6 +9,7 @@ permissions:
 jobs:
   cek-akun2:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -23,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install requests playwright
-          playwright install chromium
+          playwright install chromium --with-deps
 
       - name: Jalankan bot Akun 2
         env:
@@ -40,5 +39,6 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
+          touch last_notified_2.txt
           git add last_notified_2.txt
-          git diff --staged --quiet || (git commit -m "Update state Akun 2" && git push)
+          git diff --staged --quiet || (git commit -m "Update state Akun 2" && git pull --rebase && git push)
