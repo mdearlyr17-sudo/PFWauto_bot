@@ -28,31 +28,29 @@ def tanggal_wib():
 def kirim_telegram(pesan):
     res = requests.post(
         f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-        data={"chat_id": CHAT_ID, "text": f"[{ACCOUNT_NAME}] {pesan}"},
-        timeout=30,
+        json={"chat_id": CHAT_ID, "text": pesan},
+        timeout=15,
     )
     if not res.ok:
         raise RuntimeError(f"Gagal kirim ke Telegram: {res.text}")
 
 def tutup_semua_popup(page):
-    # Klik tombol "Tutup" dari lapisan paling depan (popup Unduh Aplikasi & Aktivitas Kartu)
     for _ in range(4):
         btn_tutup = page.get_by_text(re.compile(r"^\s*tutup\s*$", re.I)).locator("visible=true")
         if btn_tutup.count() == 0:
             break
         try:
             btn_tutup.last.click(timeout=2500)
-            print("Menutup popup di layar...")
+            print(f"[{ACCOUNT_NAME}] Menutup popup di layar...")
             page.wait_for_timeout(800)
         except Exception:
             try:
                 btn_tutup.first.click(timeout=2500)
-                print("Menutup popup di layar...")
+                print(f"[{ACCOUNT_NAME}] Menutup popup di layar...")
                 page.wait_for_timeout(800)
             except Exception:
                 break
 
-    # Cadangan: sembunyikan overlay mask jika masih tersisa
     page.evaluate("""() => {
         const overlays = document.querySelectorAll('.app-download-mask, .app-download-modal');
         overlays.forEach(el => {
@@ -64,9 +62,9 @@ def tutup_semua_popup(page):
 def proses_login(page):
     teks = page.inner_text("body")
     if "Selamat datang kembali" in teks or "Kata sandi" in teks:
-        print("Sesi login habis, mencoba auto-login...")
+        print(f"[{ACCOUNT_NAME}] Sesi login habis, mencoba auto-login...")
         if not PFWGO_PHONE or not PFWGO_PASS:
-            raise RuntimeError("Sesi login habis dan Secret PFWGO_PHONE / PFWGO_PASS belum diisi.")
+            raise RuntimeError(f"[{ACCOUNT_NAME}] Sesi login habis dan Secret PHONE / PASS belum diisi.")
         inputs = page.locator("input:visible")
         inputs.nth(0).fill(PFWGO_PHONE)
         inputs.nth(1).fill(PFWGO_PASS)
@@ -76,23 +74,21 @@ def proses_login(page):
 def ambil_total_vp(page):
     """Membaca angka VP di pojok kanan atas layar (misal: 47.936,6)."""
     try:
-        # Ambil semua teks sebelum "Langkah Hari Ini" (area header atas)
         teks_body = page.inner_text("body")
         bagian_atas = teks_body.split("Langkah Hari Ini")[0] if "Langkah Hari Ini" in teks_body else teks_body[:400]
         cocok = re.search(r"(\d{1,3}(?:\.\d{3})*,\d+)", bagian_atas)
         if cocok:
             return cocok.group(1)
-        # Cadangan jika format desimal pakai titik (misal 47936.6)
         cocok_alt = re.search(r"(\d{1,3}(?:,\d{3})*\.\d+)", bagian_atas)
         if cocok_alt:
             return cocok_alt.group(1)
     except Exception as e:
-        print(f"Gagal membaca total VP di pojok kanan atas: {e}")
+        print(f"[{ACCOUNT_NAME}] Gagal membaca total VP di pojok kanan atas: {e}")
     return "-"
 
 def coba_auto_claim(page):
     tutup_semua_popup(page)
-    print("Mencoba klik tombol 'Tukarkan VP'...")
+    print(f"[{ACCOUNT_NAME}] Mencoba klik tombol 'Tukarkan VP'...")
 
     btn_tukar = page.locator("uni-button.exchange-btn, .exchange-btn").locator("visible=true").first
     if btn_tukar.count() == 0:
@@ -102,15 +98,13 @@ def coba_auto_claim(page):
     btn_tukar.click(timeout=5000)
     page.wait_for_timeout(2500)
 
-    # Tahap 1: Popup konfirmasi "Penukaran VP Terkonfirmasi" -> klik "Oke"
     teks_popup1 = page.inner_text("body")
     if "Penukaran VP Terkonfirmasi" in teks_popup1 or "ingin menukarkan" in teks_popup1:
-        print("Popup konfirmasi muncul, menekan tombol 'Oke'...")
+        print(f"[{ACCOUNT_NAME}] Popup konfirmasi muncul, menekan tombol 'Oke'...")
         btn_konfirmasi = page.get_by_text(re.compile(r"^\s*oke\s*$", re.I)).locator("visible=true").first
         btn_konfirmasi.click(timeout=5000)
         page.wait_for_timeout(3000)
 
-    # Tahap 2: Popup hasil "Penukaran berhasil" -> ambil jumlah VP & klik "OKE"
     teks_popup2 = page.inner_text("body")
     if "Penukaran berhasil" not in teks_popup2:
         raise RuntimeError("Popup 'Penukaran berhasil' tidak muncul setelah konfirmasi.")
@@ -122,7 +116,7 @@ def coba_auto_claim(page):
 
     btn_oke_akhir = page.get_by_text(re.compile(r"^\s*oke\s*$", re.I)).locator("visible=true").first
     btn_oke_akhir.click(timeout=5000)
-    page.wait_for_timeout(3000)  # Tunggu angka VP pojok kanan atas ter-update
+    page.wait_for_timeout(3000)
 
     tutup_semua_popup(page)
     total_vp = ambil_total_vp(page)
@@ -135,7 +129,7 @@ if os.path.exists(STATE_FILE):
         status_hari_ini = f.read().strip()
 
 if status_hari_ini == f"STOP:{hari_ini}":
-    print("Target hari ini sudah selesai & diklaim. Bot auto-stop sampai besok.")
+    print(f"[{ACCOUNT_NAME}] Target hari ini sudah selesai & diklaim. Bot auto-stop sampai besok.")
     exit(0)
 
 sudah_notif = status_hari_ini == f"NOTIFIED:{hari_ini}"
@@ -150,12 +144,14 @@ with sync_playwright() as p:
         user_agent="Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.144 Mobile Safari/537.36",
         is_mobile=True,
         has_touch=True,
+        timezone_id="Asia/Jakarta",
     )
 
     init_scripts = ["Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"]
     if STORAGE_JSON:
         try:
             storage_data = json.loads(STORAGE_JSON)
+            print(f"[{ACCOUNT_NAME}] Secret STORAGE terbaca ({len(storage_data)} key).")
             set_items = "".join(
                 f"window.localStorage.setItem({json.dumps(k)}, {json.dumps(v)});"
                 for k, v in storage_data.items()
@@ -167,16 +163,28 @@ with sync_playwright() as p:
                 f"}}"
             )
         except Exception as e:
-            print(f"Lewati suntik LocalStorage: {e}")
+            print(f"[{ACCOUNT_NAME}] Lewati suntik LocalStorage: {e}")
+    else:
+        print(f"[{ACCOUNT_NAME}] Secret STORAGE kosong, akan pakai auto-login jika diminta.")
     context.add_init_script("".join(init_scripts))
 
     page = context.new_page()
+
+    # Log diagnosa Console (khusus simulator H5 & error) + error HTTP
     page.on(
-    "console",
-    lambda msg: print(f"[CONSOLE {msg.type}] {msg.text}")
-    if msg.type == "error" or any(k in msg.text for k in ["H5模拟器", "GET_USER_DATA", "App "])
-    else None,
-)
+        "console",
+        lambda msg: print(f"[CONSOLE {msg.type}] {msg.text}")
+        if msg.type == "error" or any(k in msg.text for k in ["H5模拟器", "GET_USER_DATA", "App ", "step", "Step", "步"])
+        else None,
+    )
+    page.on("pageerror", lambda err: print(f"[PAGEERROR] {err}"))
+    page.on(
+        "response",
+        lambda res: print(f"[HTTP {res.status}] {res.url}")
+        if res.status >= 400 and "favicon" not in res.url
+        else None,
+    )
+
     page.goto("https://pfwgo.com/#/", wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(4000)
 
@@ -184,7 +192,14 @@ with sync_playwright() as p:
         proses_login(page)
         page.wait_for_selector("text=Langkah Hari Ini", timeout=25000)
         tutup_semua_popup(page)
-        print("Berhasil masuk beranda (Mode Mobile). Memulai sesi aktif selama 37 menit...")
+
+        info_diag = page.evaluate("""() => ({
+            visibility: document.visibilityState,
+            tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            lsKeys: Object.keys(localStorage)
+        })""")
+        print(f"[{ACCOUNT_NAME}] Diag: visibility={info_diag['visibility']}, tz={info_diag['tz']}, lsKeys={info_diag['lsKeys']}")
+        print(f"[{ACCOUNT_NAME}] Berhasil masuk beranda (Mode Mobile). Memulai sesi aktif selama 37 menit...")
 
         mulai = time.time()
         putaran = 0
@@ -195,7 +210,6 @@ with sync_playwright() as p:
             putaran += 1
             hari_ini = tanggal_wib()
 
-            # Simulasi sentuhan & scroll layar HP agar tidak dianggap idle
             page.mouse.move(random.randint(80, 300), random.randint(150, 600))
             page.evaluate("window.scrollBy(0, 140)")
             page.wait_for_timeout(1000)
@@ -214,9 +228,12 @@ with sync_playwright() as p:
                 if langkah_awal is None:
                     langkah_awal = langkah
 
-                # Jika setelah 3 menit angka tidak bergerak sama sekali, pancing reload sekali
                 if putaran == 6 and langkah == langkah_awal and not sudah_reload_pancingan:
-                    print("Langkah belum bergerak di menit ke-3, melakukan reload pancingan...")
+                    print(f"[{ACCOUNT_NAME}] Langkah belum bergerak di menit ke-3, simpan screenshot & reload...")
+                    try:
+                        page.screenshot(path="debug_layar.png", full_page=True)
+                    except Exception as se:
+                        print(f"[{ACCOUNT_NAME}] Gagal ambil screenshot: {se}")
                     page.reload(wait_until="domcontentloaded", timeout=30000)
                     page.wait_for_timeout(4000)
                     tutup_semua_popup(page)
@@ -225,14 +242,14 @@ with sync_playwright() as p:
 
                 if putaran == 1 or putaran % 4 == 0:
                     menit_jalan = int((time.time() - mulai) // 60)
-                    print(f"[Menit ke-{menit_jalan}] Langkah terbaca: {langkah}")
+                    print(f"[{ACCOUNT_NAME}] [Menit ke-{menit_jalan}] Langkah terbaca: {langkah}")
 
                 if langkah >= TARGET_CLAIM:
                     try:
                         hasil_vp, total_vp = coba_auto_claim(page)
-                        print(f"Auto-claim sukses ({hasil_vp}) di {langkah} langkah! Total VP: {total_vp}")
+                        print(f"[{ACCOUNT_NAME}] Auto-claim sukses ({hasil_vp}) di {langkah} langkah! Total VP: {total_vp}")
                         kirim_telegram(
-                            f"✅ Auto-claim berhasil!\n"
+                            f"✅ [{ACCOUNT_NAME}] Auto-claim berhasil!\n"
                             f"Langkah: {langkah:,}\n"
                             f"Reward diklaim: {hasil_vp}\n"
                             f"Total VP sekarang: {total_vp} 🔥"
@@ -241,10 +258,10 @@ with sync_playwright() as p:
                             f.write(f"STOP:{hari_ini}")
                         break
                     except Exception as claim_err:
-                        print(f"Percobaan auto-claim belum berhasil: {claim_err}")
+                        print(f"[{ACCOUNT_NAME}] Percobaan auto-claim belum berhasil: {claim_err}")
                         if not sudah_notif:
                             kirim_telegram(
-                                f"🎉 Langkah kamu sudah {langkah:,}, tapi auto-claim gagal klik otomatis.\n"
+                                f"🎉 [{ACCOUNT_NAME}] Langkah sudah {langkah:,}, tapi auto-claim gagal klik otomatis.\n"
                                 f"Silakan buka https://pfwgo.com untuk claim manual."
                             )
                             with open(STATE_FILE, "w") as f:
@@ -252,23 +269,24 @@ with sync_playwright() as p:
                             sudah_notif = True
 
                 if langkah > TARGET_STOP:
-                    print(f"Langkah sudah {langkah} (> {TARGET_STOP}). Auto-stop lebih awal!")
+                    print(f"[{ACCOUNT_NAME}] Langkah sudah {langkah} (> {TARGET_STOP}). Auto-stop lebih awal!")
                     with open(STATE_FILE, "w") as f:
                         f.write(f"STOP:{hari_ini}")
                     break
 
             time.sleep(INTERVAL_CEK_DETIK)
 
-        print("Sesi selesai.")
+        print(f"[{ACCOUNT_NAME}] Sesi selesai.")
 
     except Exception as e:
         try:
+            page.screenshot(path="debug_layar.png", full_page=True)
             cuplikan = page.inner_text("body")[:250].replace("\n", " ")
             print(f"Teks layar saat error ({page.url}): {cuplikan}")
         except Exception:
             pass
-        print(f"Gagal memproses halaman: {e}")
-        kirim_telegram(f"⚠️ Bot gagal memproses pfwgo.com:\n{e}")
+        print(f"[{ACCOUNT_NAME}] Gagal memproses halaman: {e}")
+        kirim_telegram(f"⚠️ [{ACCOUNT_NAME}] Bot gagal memproses pfwgo.com:\n{e}")
         raise
 
     finally:
