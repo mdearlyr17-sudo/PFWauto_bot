@@ -2,6 +2,9 @@ name: Cek Langkah PFWGO
 
 on:
   workflow_dispatch:
+  # Hapus tanda # di 2 baris bawah jika ingin jadwal otomatis langsung dari GitHub Actions (tanpa trigger luar)
+  # schedule:
+  #   - cron: '0 23 * * *'   # 06:00 WIB
 
 permissions:
   contents: write
@@ -19,7 +22,7 @@ jobs:
         run: |
           HARI_INI=$(TZ='Asia/Jakarta' date +%Y-%m-%d)
           if [ -f last_notified.txt ] && grep -q "STOP:$HARI_INI" last_notified.txt; then
-            echo "Sudah > 6.500 langkah hari ini ($HARI_INI). Auto-stop sampai besok."
+            echo "Sudah selesai hari ini ($HARI_INI). Auto-stop sampai besok."
             echo "skip=true" >> $GITHUB_OUTPUT
           else
             echo "skip=false" >> $GITHUB_OUTPUT
@@ -45,7 +48,17 @@ jobs:
           PFWGO_STORAGE: ${{ secrets.PFWGO_STORAGE }}
           PFWGO_PHONE: ${{ secrets.PFWGO_PHONE }}
           PFWGO_PASS: ${{ secrets.PFWGO_PASS }}
-        run: python cek_pfwgo.py
+          ACCOUNT_NAME: "Akun 1"
+          STATE_FILE: "last_notified.txt"
+        run: python -u cek_pfwgo.py
+
+      - name: Upload screenshot debug
+        if: always() && steps.cek_stop.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-layar-akun1-${{ github.run_id }}
+          path: debug_layar.png
+          if-no-files-found: ignore
 
       - name: Simpan status notif
         if: steps.cek_stop.outputs.skip != 'true'
@@ -54,4 +67,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add last_notified.txt
-          git diff --staged --quiet || (git commit -m "Update status" && git pull --rebase && git push)
+          git diff --staged --quiet || (git commit -m "Update status Akun 1" && git pull --rebase && git push)
