@@ -2,6 +2,9 @@ name: Cek Langkah PFWGO (Akun 2)
 
 on:
   workflow_dispatch:
+  # Hapus tanda # di 2 baris bawah jika ingin jadwal otomatis langsung dari GitHub Actions (tanpa trigger luar)
+  # schedule:
+  #   - cron: '0 1 * * *'   # 08:00 WIB
 
 permissions:
   contents: write
@@ -14,17 +17,31 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
+      - name: Cek status harian
+        id: cek_stop
+        run: |
+          HARI_INI=$(TZ='Asia/Jakarta' date +%Y-%m-%d)
+          if [ -f last_notified_2.txt ] && grep -q "STOP:$HARI_INI" last_notified_2.txt; then
+            echo "Sudah selesai hari ini ($HARI_INI). Auto-stop sampai besok."
+            echo "skip=true" >> $GITHUB_OUTPUT
+          else
+            echo "skip=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Setup Python
+        if: steps.cek_stop.outputs.skip != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: Install dependencies
+        if: steps.cek_stop.outputs.skip != 'true'
         run: |
           pip install requests playwright
           playwright install chromium --with-deps
 
       - name: Jalankan bot Akun 2
+        if: steps.cek_stop.outputs.skip != 'true'
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           MY_CHAT_ID: ${{ secrets.MY_CHAT_ID }}
@@ -33,12 +50,21 @@ jobs:
           PFWGO_STORAGE: ${{ secrets.PFWGO_STORAGE_2 }}
           ACCOUNT_NAME: "Akun 2"
           STATE_FILE: "last_notified_2.txt"
-        run: python cek_pfwgo.py
+        run: python -u cek_pfwgo.py
+
+      - name: Upload screenshot debug
+        if: always() && steps.cek_stop.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-layar-akun2-${{ github.run_id }}
+          path: debug_layar.png
+          if-no-files-found: ignore
 
       - name: Simpan status
+        if: steps.cek_stop.outputs.skip != 'true'
         run: |
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
           touch last_notified_2.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add last_notified_2.txt
-          git diff --staged --quiet || (git commit -m "Update state Akun 2" && git pull --rebase && git push)
+          git diff --staged --quiet || (git commit -m "Update status Akun 2" && git pull --rebase && git push)
